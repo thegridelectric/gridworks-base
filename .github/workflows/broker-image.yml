@@ -1,13 +1,18 @@
 name: Broker image
 
-# Build + push the baked dev-broker image to GHCR so every repo's dev-broker
-# compose can pull one multi-arch image with definitions baked in. Triggered
-# only when the baked inputs change (definitions are rare-change), so the
-# round-trip is infrequent.
+# Build the dev-broker image, RabbitMQ with the generated definitions baked
+# in, and push it to GHCR for linux/amd64 and linux/arm64, so every repo's
+# dev-broker compose pulls one image. It runs when the baked inputs change
+# (definitions are rare-change), on any branch, gated by the definitions
+# drift check. Every run publishes the tag `chaos__<short sha>__<YYYYMMDD>`
+# (the commit's first seven hex and its UTC date), a function of the
+# commit alone; a main commit also moves `latest`, which is what the
+# composes pull. The full sha is inside the image as the label
+# org.opencontainers.image.revision.
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "rabbit/rabbitconfig/dev_definitions.json"
       - "for_docker/dev_rabbitmq.conf"
@@ -16,43 +21,113 @@ on:
       - ".github/workflows/broker-image.yml"
   workflow_dispatch:
 
+env:
+  IMAGE: ghcr.io/thegridelectric/dev-rabbit
+
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+  check:
+    # The baked definitions must match gwbase.topology before they ship.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-
-      # Guard: the baked definitions must match gwbase.topology before we
-      # ship them in an image.
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --all-groups --locked
       - run: uv run python for_docker/gen_definitions.py --check --dir rabbit/rabbitconfig
 
-      # Keep the git-hash + date in the image tag (chaos__<short-sha>__<date>)
-      # — traceable back to the exact commit that baked the definitions.
-      - name: Compute image tag
-        id: tag
-        run: echo "tag=chaos__$(git rev-parse --short HEAD)__$(date +%Y%m%d)" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+  build:
+    needs: check
+    # Each platform builds on its own runner, so arm64 is native rather than
+    # emulated, and pushes by digest; layers cache in GitHub's Actions cache
+    # per platform, so an unchanged lock costs a copy of the source.
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
+      - id: build
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: rabbit/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ghcr.io/thegridelectric/dev-rabbit:latest
-            ghcr.io/thegridelectric/dev-rabbit:${{ steps.tag.outputs.tag }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Record the digest
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    # One manifest list under the commit's tag, from the two digests.
+    # `latest` moves only when this commit is main's tip at merge time, so
+    # two main pushes close together cannot leave it on the older one.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+      - name: Compute the image tags
+        id: tag
+        run: |
+          tag="chaos__$(git rev-parse --short HEAD)__$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
+          tags="--tag $IMAGE:$tag"
+          if [[ "$GITHUB_REF" == "refs/heads/main" && "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
+            tags="$tags --tag $IMAGE:latest"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the manifest list
+        working-directory: /tmp/digests
+        env:
+          TAGS: ${{ steps.tag.outputs.tags }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker buildx imagetools create $TAGS \
+            --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$TAG"

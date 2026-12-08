@@ -10,8 +10,9 @@ definitions artifacts live:
   `ghcr.io/thegridelectric/dev-rabbit` for arm64 + amd64 in one buildx
   run. Clean tree → tag `chaos__<short-sha>__<date>`; dirty tree → tag
   `chaos__dev` with `-DIRTY` in the `gridworks_docker_id` image label.
-  CI does the same via `.github/workflows/broker-image.yml`, gated on the
-  definitions drift check.
+  CI does the same via `.github/workflows/broker-image.yml` on any
+  branch, gated on the definitions drift check, with the commit's UTC
+  date in the tag and `latest` moved only from `main`.
 - **`rabbitconfig/`** — the generated definitions artifacts
   (`dev_definitions.json`, `hybrid_definitions.json`). Never hand-edit;
   they are produced from `gwbase.topology` by

@@ -222,9 +222,11 @@ truth; a drift guard keeps the committed
 image when the definitions, conf, or plugins change.
 
 **Automatic (CI):** `.github/workflows/broker-image.yml` builds and pushes
-the image on a push to `main` that touches the baked inputs, gated by
-the definitions drift check (`gen_definitions.py --check`). Usually you do
-not push by hand.
+the image on a push to any branch that touches the baked inputs, gated by
+the definitions drift check (`gen_definitions.py --check`), each platform
+on its own runner; the tag is `chaos__<short sha>__<YYYYMMDD>` (the
+commit's first seven hex and its UTC date) and a push to `main` also moves
+`latest`. Usually you do not push by hand.
 
 **Manual (seed / local):**
 

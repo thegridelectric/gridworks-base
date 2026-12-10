@@ -13,7 +13,10 @@ _WRAPPED_TOKEN_COUNT = 5
 class TransportClass(StrEnum):
     """Closed taxonomy of routable classes on the rabbit transport. This
     is NOT Sema vocabulary; in particular ``Supervisor`` is not a member of
-    ``gw.g.node.class`` because a Supervisor is not a GNode.
+    ``gw.g.node.class`` because a Supervisor is not a GNode. A class is
+    routable where a broker's definitions provision its exchanges:
+    ``SystemsMonitor`` is provisioned on the analytics tap alone, so the
+    production fabric knows the word and has no exchange for it.
 
     Actor-tier map (which runtime tier a class rides):
 

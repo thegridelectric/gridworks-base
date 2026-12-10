@@ -17,17 +17,22 @@ principal claims is a word version on both sides, not a broker change.
 
 import pika
 
-# pika-stubs is incomplete around the credential extension mechanism: it
-# omits compat.as_bytes, and it declares VALID_TYPES as a Union type alias
-# where the runtime object is a mutable list — pika's documented way to add
-# a mechanism. The ignores below are those stub gaps, not runtime doubts.
-from pika.compat import as_bytes  # pyright: ignore[reportAttributeAccessIssue]
+# pika-stubs declares VALID_TYPES as a Union type alias where the runtime
+# object is a mutable list, pika's documented way to add a mechanism. The
+# ignores below are that stub gap, not runtime doubts.
 from pika.spec import Connection
 
 from gwbase.sema import GwBaseSemaCodec
 from gwbase.sema.types import FisConnectClaims
 
 _CODEC = GwBaseSemaCodec()
+
+
+def as_bytes(value: str | bytes) -> bytes:
+    """The wire form of a mechanism name: pika decodes ``Connection.Start``
+    mechanisms as bytes but types them ``str | bytes``, and pika keeps its own
+    helper private."""
+    return value.encode("utf-8") if isinstance(value, str) else value
 
 
 class GridworksClaimsCredentials:

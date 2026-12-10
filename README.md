@@ -346,6 +346,7 @@ with `TransportClass`. It is transport addressing, NOT Sema vocabulary
 | `gnr` | GridNodeRegistry |
 | `alerts` | Alerter |
 | `flo` | Flo |
+| `sysmon` | SystemsMonitor |
 
 This table is enforced against the enum by
 `tests/test_readme_transport.py` — if they drift, the suite fails.
@@ -396,7 +397,9 @@ An actor rides the tier that matches what it is:
 
 - **`ActorBase`** — raw rabbit + sema toolkit; a passive *ear-tap*. Rides
   `ServiceSettings`, carries no GNode identity. For non-GNode consumers
-  (audit taps and the like).
+  (audit taps and the like). Given a `mic_class` it is a tap with a mic:
+  it still consumes `ear_tx` but publishes on that class's `<rc>mic_tx`,
+  which the broker it talks to must provision.
 - **`Orchestrator`** — adds class-routing (a `transport_class`) plus the
   heartbeat / simulated-time rhythm. For the Supervisor and the other
   orchestration participants that are not GNodes.

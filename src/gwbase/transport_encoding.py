@@ -21,6 +21,9 @@ class TransportClass(StrEnum):
       ``GridNodeRegistry``, ``Alerter`` — orchestration/infra participants
       with no ``g.node.gt`` identity file at boot; they name their
       ``transport_class`` themselves.
+    - **ActorBase with a mic (non-GNode, ServiceSettings):**
+      ``SystemsMonitor`` — a tap that consumes ``ear_tx`` and speaks on its
+      class microphone; it names its ``mic_class`` at construction.
     - **GridworksActor (GNode identity):** every value of
       ``TRANSPORT_CLASS_BY_G_NODE_CLASS``; a GNode names only its
       ``GwGNodeClass`` and its transport class follows from the table.
@@ -38,6 +41,7 @@ class TransportClass(StrEnum):
     GridNodeRegistry = "GridNodeRegistry"
     Alerter = "Alerter"
     Flo = "Flo"
+    SystemsMonitor = "SystemsMonitor"
 
     @classmethod
     def values(cls) -> list[str]:
@@ -60,6 +64,7 @@ class RoutingClass(StrEnum):
     GridNodeRegistry = "gnr"
     Alerter = "alerts"
     Flo = "flo"
+    SystemsMonitor = "sysmon"
 
 
 ROUTING_CLASS_BY_TRANSPORT_CLASS: dict[TransportClass, RoutingClass] = {
@@ -75,6 +80,7 @@ ROUTING_CLASS_BY_TRANSPORT_CLASS: dict[TransportClass, RoutingClass] = {
     TransportClass.GridNodeRegistry: RoutingClass.GridNodeRegistry,
     TransportClass.Alerter: RoutingClass.Alerter,
     TransportClass.Flo: RoutingClass.Flo,
+    TransportClass.SystemsMonitor: RoutingClass.SystemsMonitor,
 }
 
 

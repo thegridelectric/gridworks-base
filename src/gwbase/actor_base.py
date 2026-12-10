@@ -75,9 +75,13 @@ class ActorBase(ABC):
     binds its slice in ``local_rabbit_startup`` via ``subscribe_*`` — and it
     has NO publish exchange (``_publish_exchange is None``). ``send`` of a
     wrapped (gw) message still reaches ``amq.topic``; ``send`` of a
-    Direct/Broadcast returns ``NO_PUBLISH_EXCHANGE``. Class-routing (a
-    ``transport_class`` with ``<rc>_tx``/``<rc>mic_tx`` and a direct-to-me
-    bind) and the GridWorks orchestration rhythm arrive at the
+    Direct/Broadcast returns ``NO_PUBLISH_EXCHANGE``.
+
+    A tap with a mic: constructed with ``mic_class``, it still consumes
+    ``ear_tx`` but publishes on that class's ``<rc>mic_tx``, which the broker
+    it talks to must provision, and ``broadcast_envelope`` stamps the class.
+    Class-routing (a ``transport_class`` with ``<rc>_tx``/``<rc>mic_tx`` and
+    a direct-to-me bind) and the GridWorks orchestration rhythm arrive at the
     ``Orchestrator`` subclass.
 
     ``dispatch_message`` is the abstract framework hook that the transport
@@ -96,8 +100,10 @@ class ActorBase(ABC):
         self,
         *,
         settings: ServiceSettings,
+        mic_class: TransportClass | None = None,
     ):
         self.settings: ServiceSettings = settings
+        self.mic_class: TransportClass | None = mic_class
 
         # Identity rides ServiceSettings — no GNode file is read here. The
         # alias is the routable address; the instance id is fresh per boot
@@ -119,12 +125,15 @@ class ActorBase(ABC):
             rotate_count=settings.log_rotate_count,
         )
 
-        # Tap defaults: consume the universal audit exchange, publish nothing.
-        # Orchestrator overrides these to its class exchanges.
+        # Tap defaults: consume the universal audit exchange, publish nothing
+        # unless a mic class was named. Orchestrator overrides these to its
+        # class exchanges.
         self._queue_adder: str = "-F" + str(uuid.uuid4()).split("-")[0][0:3]
         self.queue_name: str = self.alias + self._queue_adder
         self._consume_exchange: str = EAR_EXCHANGE
-        self._publish_exchange: str | None = None
+        self._publish_exchange: str | None = (
+            None if mic_class is None else routing_code(mic_class) + "mic_tx"
+        )
         self._url: str = settings.rabbit.url.get_secret_value()
 
         self.latest_routing_key: str | None = None
@@ -668,6 +677,23 @@ class ActorBase(ABC):
             type_name=type_name,
             from_alias=self.alias,
             to_class=to_class,
+        )
+
+    def broadcast_envelope(
+        self,
+        *,
+        type_name: str,
+        radio_channel: str | None = None,
+    ) -> BroadcastRoutingEnvelope:
+        """A broadcast from this tap's mic. A tap without a mic has no class
+        to stamp, so asking is a programming error, not a routing outcome."""
+        if self.mic_class is None:
+            raise RuntimeError(f"{self.alias} has no mic_class; it cannot broadcast")
+        return BroadcastRoutingEnvelope.from_classes(
+            type_name=type_name,
+            from_alias=self.alias,
+            from_class=self.mic_class,
+            radio_channel=radio_channel,
         )
 
     # ------------------------------------------------------------------

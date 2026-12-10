@@ -5,9 +5,11 @@ from gwbase.transport_encoding import RoutingClass
 
 
 def test_mqtt_only_and_passive_classes_excluded() -> None:
-    # scada is MQTT-only; cn is passive — neither gets AMQP exchanges.
+    # scada is MQTT-only; cn is passive; sysmon lives on the tap broker,
+    # whose definitions are not generated here — none gets AMQP exchanges.
     assert RoutingClass.Scada not in topo.AMQP_ACTOR_CLASSES
     assert RoutingClass.ConnectivityNode not in topo.AMQP_ACTOR_CLASSES
+    assert RoutingClass.SystemsMonitor not in topo.AMQP_ACTOR_CLASSES
     assert topo.AMQP_ACTOR_CLASSES == frozenset({
         RoutingClass.TerminalAsset,
         RoutingClass.LeafTransactiveNode,

@@ -13,6 +13,9 @@ from gwbase.transport_encoding import MessageCategory, RoutingClass
 # (internal, consume) + <rc>mic_tx (non-internal, publish) pair. Opt-in:
 #   - scada is MQTT-only (reached via amq.topic), so it is NOT here.
 #   - cn (ConnectivityNode) is passive / non-runtime, so it is NOT here.
+#   - sysmon (SystemsMonitor) lives on the analytics tap broker, whose
+#     definitions are not generated from here; its mic exchange is declared
+#     there, so it is NOT here and the production fabric has no trace of it.
 # A newly-added RoutingClass gets NO exchanges until it is added to this set.
 AMQP_ACTOR_CLASSES: frozenset[RoutingClass] = frozenset({
     RoutingClass.TerminalAsset,

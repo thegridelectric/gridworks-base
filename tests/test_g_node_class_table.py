@@ -23,4 +23,5 @@ def test_the_non_gnode_transport_classes_stay_off_the_table() -> None:
         TransportClass.Supervisor,
         TransportClass.GridNodeRegistry,
         TransportClass.Alerter,
+        TransportClass.SystemsMonitor,
     }

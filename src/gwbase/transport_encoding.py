@@ -13,7 +13,10 @@ _WRAPPED_TOKEN_COUNT = 5
 class TransportClass(StrEnum):
     """Closed taxonomy of routable classes on the rabbit transport. This
     is NOT Sema vocabulary; in particular ``Supervisor`` is not a member of
-    ``gw.g.node.class`` because a Supervisor is not a GNode.
+    ``gw.g.node.class`` because a Supervisor is not a GNode. A class is
+    routable where a broker's definitions provision its exchanges:
+    ``SystemsMonitor`` is provisioned on the analytics tap alone, so the
+    production fabric knows the word and has no exchange for it.
 
     Actor-tier map (which runtime tier a class rides):
 
@@ -21,6 +24,9 @@ class TransportClass(StrEnum):
       ``GridNodeRegistry``, ``Alerter`` — orchestration/infra participants
       with no ``g.node.gt`` identity file at boot; they name their
       ``transport_class`` themselves.
+    - **ActorBase with a mic (non-GNode, ServiceSettings):**
+      ``SystemsMonitor`` — a tap that consumes ``ear_tx`` and speaks on its
+      class microphone; it names its ``mic_class`` at construction.
     - **GridworksActor (GNode identity):** every value of
       ``TRANSPORT_CLASS_BY_G_NODE_CLASS``; a GNode names only its
       ``GwGNodeClass`` and its transport class follows from the table.
@@ -38,6 +44,7 @@ class TransportClass(StrEnum):
     GridNodeRegistry = "GridNodeRegistry"
     Alerter = "Alerter"
     Flo = "Flo"
+    SystemsMonitor = "SystemsMonitor"
 
     @classmethod
     def values(cls) -> list[str]:
@@ -60,6 +67,7 @@ class RoutingClass(StrEnum):
     GridNodeRegistry = "gnr"
     Alerter = "alerts"
     Flo = "flo"
+    SystemsMonitor = "sysmon"
 
 
 ROUTING_CLASS_BY_TRANSPORT_CLASS: dict[TransportClass, RoutingClass] = {
@@ -75,6 +83,7 @@ ROUTING_CLASS_BY_TRANSPORT_CLASS: dict[TransportClass, RoutingClass] = {
     TransportClass.GridNodeRegistry: RoutingClass.GridNodeRegistry,
     TransportClass.Alerter: RoutingClass.Alerter,
     TransportClass.Flo: RoutingClass.Flo,
+    TransportClass.SystemsMonitor: RoutingClass.SystemsMonitor,
 }
 
 

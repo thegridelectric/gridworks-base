@@ -111,6 +111,26 @@ def test_tap_can_send_wrapped_but_not_direct() -> None:
     )
 
 
+def test_tap_with_a_mic_publishes_on_its_class_mic_and_stamps_broadcasts() -> None:
+    """A tap given a mic_class keeps consuming ear_tx, publishes on that
+    class's mic exchange, and its broadcasts stamp the class token."""
+    tap = _Tap(
+        settings=ServiceSettings(service_alias="d1.sysmon"),
+        mic_class=TransportClass.SystemsMonitor,
+    )
+    assert tap._consume_exchange == "ear_tx"
+    assert tap._publish_exchange == "sysmonmic_tx"
+    envelope = tap.broadcast_envelope(type_name="gw.delivery.completeness")
+    assert envelope.routing_key == "rjb.d1-sysmon.sysmon.gw-delivery-completeness"
+    assert envelope.from_class == TransportClass.SystemsMonitor
+
+
+def test_tap_without_a_mic_cannot_build_a_broadcast() -> None:
+    tap = _Tap(settings=ServiceSettings(service_alias="d1.tap1"))
+    with pytest.raises(RuntimeError):
+        tap.broadcast_envelope(type_name="hb.a")
+
+
 def test_tap_handshake_is_service_only() -> None:
     """FIS handshake for a non-GNode: ServiceAlias + ServiceInstanceId, and
     crucially NO GNodeClass (the discriminator that says 'I am a GNode')."""
